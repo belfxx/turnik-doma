@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0c1017" />
+  <meta name="description" content="Бесплатное личное приложение для домашних тренировок на турнике: программы, таймер отдыха, дневник и прогресс офлайн." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Турник Дома" />
+  <title>Турник Дома — Тренировки и прогресс</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Верхняя панель -->
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+            <line x1="4" y1="8" x2="28" y2="8" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+            <circle cx="16" cy="14" r="3" fill="currentColor"/>
+            <path d="M9 8 L12.5 18.5 M23 8 L19.5 18.5 M16 17.5 L16 25 M13 25 L16 21.5 L19 25" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">Турник Дома</h1>
+          <span class="brand-sub" id="headerSubtitle">Личный фитнес офлайн</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button class="install-pill hidden" id="installPwaBtn" type="button" title="Установить приложение">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Установить</span>
+        </button>
+        <div class="streak-chip" id="streakChip" title="Серия тренировок">
+          <span class="streak-fire" aria-hidden="true">🔥</span>
+          <span id="headerStreak">0</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Основное содержимое вкладок -->
+    <main class="main-content" id="mainContent">
+      <!-- ВКЛАДКА 1: ТРЕНИРОВКИ -->
+      <section class="tab-panel active" id="tab-workouts" aria-label="Тренировки"></section>
+
+      <!-- ВКЛАДКА 2: УПРАЖНЕНИЯ -->
+      <section class="tab-panel" id="tab-exercises" aria-label="Справочник упражнений"></section>
+
+      <!-- ВКЛАДКА 3: ОТЧЁТЫ -->
+      <section class="tab-panel" id="tab-stats" aria-label="Отчёты и прогресс"></section>
+
+      <!-- ВКЛАДКА 4: ПРОФИЛЬ -->
+      <section class="tab-panel" id="tab-settings" aria-label="Профиль и настройки"></section>
+    </main>
+
+    <!-- Нижняя навигация -->
+    <nav class="bottom-nav" aria-label="Основная навигация">
+      <button class="nav-btn active" data-tab="workouts" type="button">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M6 7v4"/><path d="M18 7v4"/><circle cx="12" cy="12" r="2.2"/><path d="M8.5 11.5 10 15h4l1.5-3.5"/><path d="M10.5 15 9.5 21"/><path d="M13.5 15 14.5 21"/></svg>
+        <span>Тренировки</span>
+      </button>
+      <button class="nav-btn" data-tab="exercises" type="button">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="17" y2="13"/><line x1="7" y1="17" x2="12" y2="17"/></svg>
+        <span>Упражнения</span>
+      </button>
+      <button class="nav-btn" data-tab="stats" type="button">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        <span>Отчёты</span>
+      </button>
+      <button class="nav-btn" data-tab="settings" type="button">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"/></svg>
+        <span>Профиль</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Универсальное модальное окно (программа, предпросмотр, упражнение, конструктор, лесенка, установка) -->
+  <div class="modal-backdrop hidden" id="modalBackdrop" role="dialog" aria-modal="true">
+    <div class="modal-sheet" id="modalSheet">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modalTitle">Заголовок</h2>
+        <button class="icon-btn" id="modalCloseBtn" type="button" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <!-- Полноэкранный плеер тренировки -->
+  <div class="player-overlay hidden" id="playerOverlay" role="dialog" aria-modal="true" aria-label="Плеер тренировки">
+    <div class="player-shell" id="playerShell"></div>
+  </div>
+
+  <!-- Уведомление-тост -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Скрытый input для импорта резервной копии -->
+  <input type="file" id="importFileInput" accept="application/json,.json" class="hidden" />
+
+  <script src="data.js"></script>
+  <script src="illustrations.js"></script>
+  <script src="audio.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
