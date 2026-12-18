@@ -27,6 +27,14 @@
       weightKg: '',
       heightCm: ''
     },
+    coach: {
+      onboarded: false,
+      goal: 'pullups',
+      startMaxPullups: 0,
+      intensityScale: 1.0,
+      restBonusSec: 0,
+      lastFeedback: ''
+    },
     prMaxPullups: 0,
     activeProgramId: 'zero_to_10',
     programProgress: {}, // { programId: [1, 2, ...] }
@@ -60,6 +68,7 @@
         ...parsed,
         settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) },
         profile: { ...DEFAULT_STATE.profile, ...(parsed.profile || {}) },
+        coach: { ...DEFAULT_STATE.coach, ...(parsed.coach || {}) },
         programProgress: parsed.programProgress || {},
         history: Array.isArray(parsed.history) ? parsed.history : [],
         customWorkouts: Array.isArray(parsed.customWorkouts) ? parsed.customWorkouts : []
@@ -245,6 +254,256 @@
     document.getElementById('headerSubtitle').textContent = sub;
   }
 
+  // --- ЛИЧНЫЙ АДАПТИВНЫЙ ТРЕНЕР ---
+  function adaptWorkoutItems(items) {
+    const c = state.coach || DEFAULT_STATE.coach;
+    const scale = Math.max(0.75, Math.min(1.45, Number(c.intensityScale) || 1));
+    const restBonus = Number(c.restBonusSec) || 0;
+    const beginnerNoPullups = c.onboarded && c.startMaxPullups === 0 && state.prMaxPullups === 0;
+
+    return items.map(raw => {
+      let id = raw.id;
+      let note = raw.note || '';
+      if (beginnerNoPullups && (id === 'classic_pullups' || id === 'wide_pullups')) {
+        id = 'negative_pullups';
+        note = note ? `${note} · облегчено` : 'Заменено на негативные под ваш старт';
+      }
+      const ex = EXERCISE_MAP[id];
+      const baseTarget = raw.target || (ex ? ex.defaultTarget : 8);
+      const isWarmup = ex && ex.category === 'warmup';
+      const scaledTarget = isWarmup
+        ? baseTarget
+        : Math.max(ex && ex.type === 'time' ? 10 : 2, Math.round(baseTarget * scale));
+      const baseRest = raw.rest != null ? raw.rest : state.settings.defaultRest;
+      const scaledRest = isWarmup ? baseRest : Math.max(20, Math.min(180, baseRest + restBonus));
+
+      return {
+        ...raw,
+        id,
+        target: scaledTarget,
+        rest: scaledRest,
+        note
+      };
+    });
+  }
+
+  function buildCoachRecommendation() {
+    const c = state.coach || DEFAULT_STATE.coach;
+    const activeProgram = PROGRAMS.find(p => p.id === state.activeProgramId) || PROGRAMS[0];
+    const nextDay = getNextProgramDay(activeProgram);
+    const todayKey = getLocalDateKey();
+    const trainedToday = state.history.some(h => h.dateKey === todayKey);
+
+    if (!c.onboarded) {
+      return {
+        mode: 'onboard',
+        badge: 'Личный тренер',
+        title: 'С чего начать? Подберу план за 20 секунд',
+        desc: 'Ответь на 3 простых вопроса о своём уровне и целях — я сам выберу стартовую программу, подстрою повторения и буду вести тебя день за днём.',
+        primaryLabel: '🎯 Подобрать план под меня',
+        secondaryLabel: `Или начать День ${nextDay.day}`,
+        workout: {
+          title: `${activeProgram.title} · День ${nextDay.day}`,
+          subtitle: nextDay.title,
+          programId: activeProgram.id,
+          dayNum: nextDay.day,
+          items: adaptWorkoutItems(structuredCloneFallback(nextDay.items))
+        }
+      };
+    }
+
+    if (trainedToday) {
+      const feetW = QUICK_WORKOUTS.find(q => q.id === 'quick_feet') || QUICK_WORKOUTS[0];
+      return {
+        mode: 'recovery',
+        badge: 'План на сегодня выполнен ✓',
+        title: 'Основная тренировка уже позади!',
+        desc: 'Мышцы растут во время восстановления. На сегодня достаточно, но если хочется лёгкого тонуса — сделай 10-минутную профилактику для ступней и икр.',
+        primaryLabel: '🦶 Лёгкая для ступней (10 мин)',
+        secondaryLabel: 'Настроить план',
+        workout: {
+          title: feetW.title,
+          subtitle: feetW.description,
+          items: structuredCloneFallback(feetW.items)
+        }
+      };
+    }
+
+    // Проверяем паузу с последней тренировки
+    let daysSinceLast = null;
+    if (state.history.length > 0 && state.history[0].timestamp) {
+      daysSinceLast = Math.floor((Date.now() - state.history[0].timestamp) / 86400000);
+    }
+
+    const adaptedItems = adaptWorkoutItems(structuredCloneFallback(nextDay.items));
+    const est = estimateWorkoutMinutes(adaptedItems);
+    let reason = `Курс «${activeProgram.title}» · ~${est} мин. ${nextDay.focus}.`;
+    if (daysSinceLast != null && daysSinceLast >= 3) {
+      reason = `Пауза ${daysSinceLast} дн. — отличное время мягко вернуться! ${reason}`;
+    } else if (state.history.length === 0) {
+      reason = `Твой персональный старт: ~${est} мин, спокойный темп и техника. ${nextDay.focus}.`;
+    }
+
+    // Если вчера была тяжёлая тренировка на подтягивания — предложим альтернативу «Ноги + Ступни»
+    const lastHist = state.history[0];
+    const altLegs = QUICK_WORKOUTS.find(q => q.id === 'quick_legs');
+    let altHint = '';
+    if (lastHist && daysSinceLast === 1 && (lastHist.pullupReps || 0) >= 15 && activeProgram.id !== 'legs_and_feet') {
+      altHint = 'Вчера хорошо поработал верх тела — сегодня можешь продолжить план или разгрузить спину тренировкой ног.';
+    }
+
+    return {
+      mode: 'ready',
+      badge: 'Твой план на сегодня',
+      title: `День ${nextDay.day}: ${nextDay.title}`,
+      desc: altHint ? `${altHint} ${reason}` : reason,
+      primaryLabel: `▶ Начать День ${nextDay.day} (~${est} мин)`,
+      secondaryLabel: 'Изменить цель',
+      altWorkout: altHint && altLegs ? {
+        title: altLegs.title,
+        subtitle: altLegs.description,
+        items: adaptWorkoutItems(structuredCloneFallback(altLegs.items))
+      } : null,
+      workout: {
+        title: `${activeProgram.title} · День ${nextDay.day}`,
+        subtitle: nextDay.title,
+        programId: activeProgram.id,
+        dayNum: nextDay.day,
+        items: adaptedItems
+      }
+    };
+  }
+
+  function openCoachWizardModal() {
+    const draft = {
+      startMaxPullups: state.coach.onboarded ? state.coach.startMaxPullups : 0,
+      goal: state.coach.goal || 'fullbody',
+      weeklyGoal: state.settings.weeklyGoal || 3
+    };
+
+    function renderQuiz() {
+      const maxOpts = [
+        { val: 0, title: '0 раз', sub: 'Только начинаю / сложно' },
+        { val: 3, title: '1–5 раз', sub: 'Начальная база' },
+        { val: 8, title: '6–12 раз', sub: 'Уверенный средний' },
+        { val: 15, title: '13+ раз', sub: 'Продвинутый уровень' }
+      ];
+      const goalOpts = [
+        { val: 'fullbody', title: '🔥 Всё тело дома', sub: 'Турник + отжимания + ноги + ступни' },
+        { val: 'pullups', title: '💪 Прогресс в подтягиваниях', sub: 'Увеличить максимум и силу спины' },
+        { val: 'legs_feet', title: '🦵 Ноги, колени и ступни', sub: 'Бёдра, ягодицы, икры и свод стопы' },
+        { val: 'core', title: '🧱 Пресс, рельеф и тонус', sub: 'Кор + сбалансированные нагрузки' }
+      ];
+      const freqOpts = [
+        { val: 3, title: '3 раза в неделю', sub: 'Оптимально для старта' },
+        { val: 4, title: '4 раза в неделю', sub: 'Быстрый прогресс' },
+        { val: 5, title: '5 раз в неделю', sub: 'Активный режим' }
+      ];
+
+      openModal('Личный тренер · Подбор плана', `
+        <p style="margin:0 0 14px;font-size:0.85rem;color:var(--text-muted)">
+          Ответь на 3 вопроса — приложение само выберет программу и будет автоматически подстраивать повторения и отдых после каждой тренировки.
+        </p>
+
+        <div class="quiz-group">
+          <p class="quiz-question">1. Сколько чистых подтягиваний ты сейчас делаешь за 1 подход?</p>
+          <div class="quiz-options">
+            ${maxOpts.map(o => `
+              <button class="quiz-opt ${draft.startMaxPullups === o.val ? 'selected' : ''}" data-q-max="${o.val}" type="button">
+                ${o.title}<span>${o.sub}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="quiz-group">
+          <p class="quiz-question">2. Что сейчас важнее всего?</p>
+          <div class="quiz-options single-col">
+            ${goalOpts.map(o => `
+              <button class="quiz-opt ${draft.goal === o.val ? 'selected' : ''}" data-q-goal="${o.val}" type="button">
+                ${o.title}<span>${o.sub}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="quiz-group">
+          <p class="quiz-question">3. Сколько раз в неделю готов заниматься?</p>
+          <div class="quiz-options">
+            ${freqOpts.map(o => `
+              <button class="quiz-opt ${draft.weeklyGoal === o.val ? 'selected' : ''}" data-q-freq="${o.val}" type="button">
+                ${o.title}<span>${o.sub}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <button class="btn btn-primary btn-full" id="saveCoachQuizBtn" type="button">
+          ✓ Собрать мой личный план
+        </button>
+      `);
+
+      document.querySelectorAll('[data-q-max]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          draft.startMaxPullups = Number(btn.dataset.qMax);
+          renderQuiz();
+        });
+      });
+      document.querySelectorAll('[data-q-goal]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          draft.goal = btn.dataset.qGoal;
+          renderQuiz();
+        });
+      });
+      document.querySelectorAll('[data-q-freq]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          draft.weeklyGoal = Number(btn.dataset.qFreq);
+          renderQuiz();
+        });
+      });
+      document.getElementById('saveCoachQuizBtn').addEventListener('click', () => {
+        let chosenProgram = 'full_body_home';
+        let initScale = 1.0;
+
+        if (draft.goal === 'legs_feet') {
+          chosenProgram = 'legs_and_feet';
+          initScale = draft.startMaxPullups >= 8 ? 1.1 : 1.0;
+        } else if (draft.goal === 'fullbody') {
+          chosenProgram = 'full_body_home';
+          initScale = draft.startMaxPullups === 0 ? 0.9 : (draft.startMaxPullups >= 13 ? 1.2 : 1.0);
+        } else if (draft.goal === 'pullups') {
+          if (draft.startMaxPullups <= 5) chosenProgram = 'zero_to_10';
+          else if (draft.startMaxPullups <= 12) chosenProgram = 'base_10_20';
+          else chosenProgram = 'pro_20_plus';
+        } else {
+          chosenProgram = draft.startMaxPullups <= 5 ? 'full_body_home' : 'base_10_20';
+        }
+
+        state.activeProgramId = chosenProgram;
+        state.settings.weeklyGoal = draft.weeklyGoal;
+        if (draft.startMaxPullups > state.prMaxPullups) {
+          state.prMaxPullups = draft.startMaxPullups;
+        }
+        const progObj = PROGRAMS.find(p => p.id === chosenProgram) || PROGRAMS[0];
+        state.coach = {
+          onboarded: true,
+          goal: draft.goal,
+          startMaxPullups: draft.startMaxPullups,
+          intensityScale: initScale,
+          restBonusSec: draft.startMaxPullups === 0 ? 10 : 0,
+          lastFeedback: `План настроен под тебя: выбран курс «${progObj.title}». После каждой тренировки нагрузка будет подстраиваться автоматически.`
+        };
+
+        saveState();
+        closeModal();
+        renderAll();
+        showToast(`Личный план готов: ${progObj.title}!`);
+      });
+    }
+
+    renderQuiz();
+  }
+
   // --- ВКЛАДКА 1: ТРЕНИРОВКИ ---
   function renderWorkoutsTab() {
     const container = document.getElementById('tab-workouts');
@@ -253,6 +512,8 @@
     const activeProgram = PROGRAMS.find(p => p.id === state.activeProgramId) || PROGRAMS[0];
     const completedActive = state.programProgress[activeProgram.id] || [];
     const nextDay = getNextProgramDay(activeProgram);
+    const coachRec = buildCoachRecommendation();
+    const loadPct = Math.round((state.coach.intensityScale || 1) * 100);
 
     const weekDotsHtml = week.days.map(d => `
       <div class="week-day ${d.done ? 'done' : ''} ${d.isToday ? 'today' : ''}">
@@ -265,10 +526,11 @@
       const doneArr = state.programProgress[prog.id] || [];
       const pct = Math.round((doneArr.length / prog.days.length) * 100);
       const lvl = LEVELS[prog.level];
+      const isCurrent = prog.id === activeProgram.id;
       return `
         <button class="program-card" style="background: ${prog.accent}" data-open-program="${prog.id}" type="button">
           <div class="program-meta-row">
-            <span class="program-badge">${escapeHtml(prog.badge)}</span>
+            <span class="program-badge">${isCurrent ? '★ Твой курс' : escapeHtml(prog.badge)}</span>
             <span class="program-badge">${escapeHtml(lvl.label)} · ${prog.days.length} дн.</span>
           </div>
           <h3 class="program-title">${escapeHtml(prog.title)}</h3>
@@ -318,19 +580,36 @@
       : '';
 
     container.innerHTML = `
-      <div class="week-card">
-        <div class="week-top">
-          <div>
-            <div class="week-label">Цель на эту неделю</div>
-            <div class="week-score">${week.countThisWeek} из ${goal} тренировок</div>
+      <div class="dashboard-top-grid">
+        <div class="coach-card">
+          <div class="coach-head">
+            <span class="coach-pill">🎯 ${escapeHtml(coachRec.badge)}</span>
+            ${state.coach.onboarded ? `<span class="coach-scale-badge">Нагрузка ${loadPct}%</span>` : ''}
           </div>
-          <button class="btn btn-primary btn-sm" id="continueProgramBtn" type="button">
-            ▶ День ${nextDay.day}
-          </button>
+          <h2 class="coach-title">${escapeHtml(coachRec.title)}</h2>
+          <p class="coach-desc">${escapeHtml(coachRec.desc)}</p>
+          ${state.coach.lastFeedback ? `<div class="coach-feedback">💡 ${escapeHtml(state.coach.lastFeedback)}</div>` : ''}
+          <div class="coach-actions">
+            <button class="btn btn-primary" id="coachPrimaryBtn" type="button">${escapeHtml(coachRec.primaryLabel)}</button>
+            <button class="btn btn-secondary btn-sm" id="coachSecondaryBtn" type="button">${escapeHtml(coachRec.secondaryLabel)}</button>
+            ${coachRec.altWorkout ? `<button class="btn btn-secondary btn-sm" id="coachAltBtn" type="button">🦵 Ноги вместо верха</button>` : ''}
+          </div>
         </div>
-        <div class="week-dots">${weekDotsHtml}</div>
-        <div style="margin-top:11px;font-size:0.8rem;color:var(--text-muted)">
-          Текущий курс: <strong style="color:var(--text)">${escapeHtml(activeProgram.title)}</strong> (${completedActive.length}/${activeProgram.days.length})
+
+        <div class="week-card">
+          <div class="week-top">
+            <div>
+              <div class="week-label">Цель на эту неделю</div>
+              <div class="week-score">${week.countThisWeek} из ${goal} тренировок</div>
+            </div>
+            <button class="btn btn-secondary btn-sm" id="continueProgramBtn" type="button">
+              ▶ День ${nextDay.day}
+            </button>
+          </div>
+          <div class="week-dots">${weekDotsHtml}</div>
+          <div style="margin-top:11px;font-size:0.8rem;color:var(--text-muted)">
+            Текущий курс: <strong style="color:var(--text)">${escapeHtml(activeProgram.title)}</strong> (${completedActive.length}/${activeProgram.days.length})
+          </div>
         </div>
       </div>
 
@@ -357,7 +636,7 @@
       ` : ''}
 
       <div class="section-head">
-        <h2 class="section-title">Программы прогрессии</h2>
+        <h2 class="section-title">Все программы прогрессии</h2>
       </div>
       <div class="program-list">${programsHtml}</div>
 
@@ -367,13 +646,34 @@
       <div class="quick-grid">${quickHtml}</div>
     `;
 
+    container.querySelector('#coachPrimaryBtn').addEventListener('click', () => {
+      if (coachRec.mode === 'onboard') {
+        openCoachWizardModal();
+      } else {
+        openWorkoutPreview(coachRec.workout);
+      }
+    });
+
+    container.querySelector('#coachSecondaryBtn').addEventListener('click', () => {
+      if (coachRec.mode === 'onboard') {
+        openWorkoutPreview(coachRec.workout);
+      } else {
+        openCoachWizardModal();
+      }
+    });
+
+    const coachAltBtn = container.querySelector('#coachAltBtn');
+    if (coachAltBtn && coachRec.altWorkout) {
+      coachAltBtn.addEventListener('click', () => openWorkoutPreview(coachRec.altWorkout));
+    }
+
     container.querySelector('#continueProgramBtn').addEventListener('click', () => {
       openWorkoutPreview({
         title: `${activeProgram.title} · День ${nextDay.day}`,
         subtitle: nextDay.title,
         programId: activeProgram.id,
         dayNum: nextDay.day,
-        items: structuredCloneFallback(nextDay.items)
+        items: adaptWorkoutItems(structuredCloneFallback(nextDay.items))
       });
     });
 
@@ -473,7 +773,7 @@
           subtitle: dayObj.title,
           programId: program.id,
           dayNum: dayObj.day,
-          items: structuredCloneFallback(dayObj.items)
+          items: adaptWorkoutItems(structuredCloneFallback(dayObj.items))
         });
       });
     });
@@ -854,6 +1154,19 @@
 
     container.innerHTML = `
       <div class="section-head">
+        <h2 class="section-title">Личный тренер</h2>
+      </div>
+      <div class="settings-group">
+        <div class="setting-row">
+          <div class="setting-text">
+            <strong>Персональный подбор программы</strong>
+            <span>Текущая нагрузка: ${Math.round((state.coach.intensityScale || 1) * 100)}% · перенастроить цель и уровень</span>
+          </div>
+          <button class="btn btn-primary btn-sm" id="reopenCoachBtn" type="button">Настроить</button>
+        </div>
+      </div>
+
+      <div class="section-head">
         <h2 class="section-title">Настройки тренировок</h2>
       </div>
       <div class="settings-group">
@@ -975,6 +1288,8 @@
         Турник Дома v1.0 · Бесплатное офлайн PWA-приложение.<br/>Все данные хранятся только на вашем устройстве.
       </p>
     `;
+
+    container.querySelector('#reopenCoachBtn').addEventListener('click', openCoachWizardModal);
 
     container.querySelector('#setWeeklyGoal').addEventListener('change', e => {
       state.settings.weeklyGoal = Number(e.target.value);
@@ -1512,6 +1827,26 @@
       }
     }
 
+    // Автоматическая адаптация нагрузки личным тренером по итогу занятия
+    const plannedReps = player.steps.reduce((acc, st) => {
+      const ex = EXERCISE_MAP[st.exId];
+      return acc + (ex && ex.type === 'reps' ? st.target : 0);
+    }, 0);
+    const completionRatio = plannedReps > 0 ? player.summary.totalReps / plannedReps : 1;
+
+    if (player.feeling === '😎' || completionRatio >= 1.15) {
+      state.coach.intensityScale = Math.min(1.45, Math.round(((state.coach.intensityScale || 1) + 0.08) * 100) / 100);
+      state.coach.restBonusSec = Math.max(-15, (state.coach.restBonusSec || 0) - 5);
+      state.coach.lastFeedback = 'Отличный запас сил! Я немного повысил нагрузку на следующую тренировку, чтобы ты быстрее прогрессировал.';
+    } else if (player.feeling === '🔥' || completionRatio < 0.72) {
+      state.coach.intensityScale = Math.max(0.75, Math.round(((state.coach.intensityScale || 1) - 0.08) * 100) / 100);
+      state.coach.restBonusSec = Math.min(30, (state.coach.restBonusSec || 0) + 10);
+      state.coach.lastFeedback = 'Тренировка далась тяжело — я чуть смягчил объём и добавил +10с к отдыху, чтобы ты рос стабильно и без перегруза.';
+    } else {
+      state.coach.intensityScale = Math.min(1.45, Math.round(((state.coach.intensityScale || 1) + 0.03) * 100) / 100);
+      state.coach.lastFeedback = 'Идеальный рабочий темп! Сохраняю плавный рост нагрузки на следующем занятии.';
+    }
+
     state.history.unshift({
       id: 'hist_' + Date.now(),
       dateKey: getLocalDateKey(),
@@ -1531,7 +1866,7 @@
     saveState();
     closePlayer();
     renderAll();
-    showToast('Тренировка записана в дневник! 💪');
+    showToast('Тренировка записана, тренер обновил план! 💪');
   }
 
   function closePlayer() {

@@ -53,6 +53,10 @@ html, body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
   line-height: 1.45;
   min-height: 100%;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   overscroll-behavior-y: none;
 }
 
@@ -69,9 +73,10 @@ button {
   display: none !important;
 }
 
-/* --- Каркас приложения --- */
+/* --- Каркас приложения (адаптив: iPhone, планшеты и большие мониторы) --- */
 .app-shell {
-  max-width: 560px;
+  width: 100%;
+  max-width: 100%;
   margin: 0 auto;
   min-height: 100dvh;
   display: flex;
@@ -80,19 +85,7 @@ button {
   position: relative;
 }
 
-@media (min-width: 720px) {
-  body {
-    background: radial-gradient(circle at 20% 0%, rgba(255, 107, 53, 0.08), transparent 45%), var(--bg);
-  }
-  .app-shell {
-    max-width: 620px;
-    border-left: 1px solid var(--border);
-    border-right: 1px solid var(--border);
-    box-shadow: var(--shadow);
-  }
-}
-
-/* --- Верхняя шапка --- */
+/* --- Верхняя шапка (без лагающего blur на iOS) --- */
 .top-bar {
   position: sticky;
   top: 0;
@@ -102,10 +95,10 @@ button {
   justify-content: space-between;
   gap: 12px;
   padding: calc(12px + var(--safe-top)) 16px 12px;
-  background: color-mix(in srgb, var(--bg) 86%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: var(--bg-elev);
   border-bottom: 1px solid var(--border);
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
 }
 
 .brand {
@@ -189,20 +182,19 @@ button {
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* --- Нижняя навигация --- */
+/* --- Нижняя навигация (чёткая, без размытия и дёрганий на iPhone) --- */
 .bottom-nav {
   position: fixed;
   bottom: 0;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translateX(-50%) translateZ(0);
+  -webkit-transform: translateX(-50%) translateZ(0);
   width: 100%;
-  max-width: 620px;
+  max-width: 100%;
   z-index: 40;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  background: color-mix(in srgb, var(--bg-elev) 92%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: var(--bg-elev);
   border-top: 1px solid var(--border);
   padding: 6px 6px calc(8px + var(--safe-bottom));
 }
@@ -975,13 +967,12 @@ button {
   transform: translateX(20px);
 }
 
-/* --- Модальные окна --- */
+/* --- Модальные окна (без GPU-лагающего blur на iOS) --- */
 .modal-backdrop {
   position: fixed;
   inset: 0;
   z-index: 80;
-  background: rgba(0, 0, 0, 0.68);
-  backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, 0.72);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -996,7 +987,7 @@ button {
 
 .modal-sheet {
   width: 100%;
-  max-width: 560px;
+  max-width: 600px;
   max-height: 90dvh;
   background: var(--bg-elev);
   border: 1px solid var(--border);
@@ -1005,7 +996,7 @@ button {
   flex-direction: column;
   overflow: hidden;
   box-shadow: var(--shadow);
-  animation: sheetUp 0.2s ease;
+  animation: sheetUp 0.18s ease;
 }
 
 @media (min-width: 640px) {
@@ -1534,6 +1525,7 @@ button {
 .ex-svg {
   color: var(--text);
   display: block;
+  shape-rendering: geometricPrecision;
 }
 
 .svg-pullup-body {
@@ -1776,4 +1768,224 @@ button {
 @keyframes animHeel {
   0%, 100% { transform: rotate(0deg); }
   45%, 55% { transform: rotate(-20deg); }
+}
+
+/* --- Блок «Личный тренер» и анкета подбора --- */
+.dashboard-top-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.dashboard-top-grid .week-card {
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.coach-card {
+  background: linear-gradient(145deg, #1b273a 0%, #131b29 100%);
+  border: 1.5px solid rgba(255, 107, 53, 0.45);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[data-theme="light"] .coach-card {
+  background: linear-gradient(145deg, #fff7f3 0%, #ffffff 100%);
+}
+
+.coach-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.coach-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.coach-scale-badge {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.coach-title {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.coach-desc {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  line-height: 1.42;
+}
+
+.coach-feedback {
+  background: var(--green-soft);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  border-radius: 11px;
+  padding: 9px 11px;
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
+.coach-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.coach-actions .btn-primary {
+  flex: 1 1 200px;
+}
+
+.quiz-group {
+  margin-bottom: 16px;
+}
+
+.quiz-question {
+  font-size: 0.92rem;
+  font-weight: 800;
+  margin: 0 0 8px;
+}
+
+.quiz-options {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.quiz-options.single-col {
+  grid-template-columns: 1fr;
+}
+
+.quiz-opt {
+  text-align: left;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text);
+  font-size: 0.86rem;
+  font-weight: 700;
+  transition: border-color 0.14s, background 0.14s;
+}
+
+.quiz-opt span {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.quiz-opt.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* --- Адаптив для больших iPhone (Pro Max) --- */
+@media (min-width: 410px) and (max-width: 767px) {
+  .main-content {
+    padding: 18px 18px calc(var(--nav-h) + 30px + var(--safe-bottom));
+  }
+  .top-bar {
+    padding: calc(13px + var(--safe-top)) 18px 13px;
+  }
+  .brand-title {
+    font-size: 1.15rem;
+  }
+  .program-title {
+    font-size: 1.2rem;
+  }
+}
+
+/* --- Адаптив для планшетов и больших экранов (768px+) --- */
+@media (min-width: 768px) {
+  .app-shell {
+    max-width: 960px;
+  }
+  .top-bar {
+    padding: 14px 26px;
+  }
+  .main-content {
+    padding: 22px 26px calc(var(--nav-h) + 36px);
+  }
+  .bottom-nav {
+    max-width: 960px;
+    padding: 8px 20px calc(10px + var(--safe-bottom));
+  }
+  .dashboard-top-grid {
+    grid-template-columns: 1.35fr 1fr;
+    gap: 14px;
+  }
+  .program-list {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+  }
+  .quick-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+  .exercise-list {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+  .kpi-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+  }
+  .player-shell {
+    max-width: 680px;
+  }
+}
+
+@media (min-width: 1120px) {
+  body {
+    background: #070a10;
+  }
+  [data-theme="light"] body {
+    background: #e8eef7;
+  }
+  .app-shell {
+    max-width: 1120px;
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    box-shadow: var(--shadow);
+  }
+  .bottom-nav {
+    max-width: 1120px;
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+  }
+  .quick-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }

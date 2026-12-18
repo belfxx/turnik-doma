@@ -1,6 +1,6 @@
 // Service Worker v3: мгновенная синхронизация обновлений при наличии сети + 100% работа офлайн
 
-const CACHE_NAME = 'turnik-doma-cache-v3';
+const CACHE_NAME = 'turnik-doma-cache-v4';
 const ASSETS = [
   './',
   './index.html',
